@@ -1,0 +1,30 @@
+const PW={};let ready=false,saved='',store=null;
+const sha=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const foot=`<footer><div class="cols"><div><b>MediStock platform</b><p>Medicine inventory, billing, expiry tracking and stock alerts for pharmacies.</p></div><div><b>Modules</b><p>Manager console<br>Staff counter<br>Reports and notifications</p></div><div><b>Cloud architecture (planned)</b><p>Browser → Flask application on Amazon EC2 → Amazon RDS database → Amazon SNS alerts</p></div><div><b>Security (planned)</b><p>HTTPS, role-based access, hashed passwords and IAM permissions.</p></div></div></footer>`;
+const state=()=>JSON.stringify({M,S,log,reqs,people,me,read,seen,PW});
+function restore(j){const d=JSON.parse(j);[[M,d.M],[S,d.S],[log,d.log],[reqs,d.reqs],[people,d.people]].forEach(([a,b])=>a.splice(0,a.length,...b));Object.assign(me,d.me);Object.assign(read,d.read);Object.assign(seen,d.seen);Object.assign(PW,d.PW)}
+async function connect(){try{const db=window.claude&&await claude.use('db');if(db){store=db.doc('store/main');const s=await store.get();if(s.exists)restore(s.data().json)}else{const j=localStorage.getItem('medistock');if(j)restore(j)}saved=state();ready=true;if(role)go(role=='manager'?page:spage)}catch(e){store=null;if(document.querySelector('.site'))toastLogin('Saved data could not be loaded. Changes will not be saved.')}}
+let chain=Promise.resolve();
+function persist(){if(!ready)return;const j=state();if(j==saved)return;saved=j;chain=chain.then(()=>store?store.set({json:j}):localStorage.setItem('medistock',j)).catch(()=>{saved='';toast('Could not save the last change.')})}
+function toastLogin(t){const p=document.getElementById('lm');if(p)p.textContent=t}
+function person(){const n=val('pn'),em=val('pe').toLowerCase(),ph=val('pp');if(!n||!/.+@.+\..+/.test(em))return toast('Enter a name and a valid email.');if(people.some((p,i)=>i!=edit&&p.em==em))return toast('That email is already used.');
+if(edit>=0){const old=people[edit].n;S.forEach(s=>{if(s.by==old)s.by=n});Object.assign(people[edit],{n,em,ph})}else people.push({id:'ST0'+(people.length+1),n,em,ph,on:1,last:'Never'});edit=-1;done('Account saved. New accounts use the password staff123.')}
+function menu(){const old=document.querySelector('.menu');if(old)return old.remove();const d=document.createElement('div');d.className='menu';
+document.querySelectorAll('aside button').forEach(b=>{const c=b.cloneNode(true);c.className='';d.append(c)});
+const add=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{d.remove();f()};d.append(b)};
+add(document.documentElement.classList.contains('dark')?'Light mode':'Dark mode',()=>{const on=document.documentElement.classList.toggle('dark');try{localStorage.setItem('dark',on?'1':'')}catch(e){}});
+add('About the platform',()=>document.querySelector('footer').scrollIntoView());d.addEventListener('click',()=>setTimeout(()=>d.remove()));document.body.append(d)}
+login=function(){role='';cart={};fresh();held=null;page='dash';spage='inv';document.body.className='';document.querySelector('.menu')?.remove();
+v.innerHTML=`<button class="dots fix" onclick="menu()" aria-label="Menu">⋮</button><main class="site"><div><h1>Smarter medicine inventory for every pharmacy counter</h1><p>MediStock keeps stock, batches, expiry dates and billing in one place, so managers see problems early and staff serve customers quickly.</p><div class="points">${['Track medicines|Batches, prices and quantities','Monitor expiry|Warnings before stock is lost','Bill quickly|Cart, payment and receipt','Separate roles|Manager and staff access'].map(x=>`<div class="card"><b>${x.split('|')[0]}</b><br>${x.split('|')[1]}</div>`).join('')}</div></div><form class="card login" onsubmit="event.preventDefault();enter()"><h1>Welcome to <span>MediStock</span></h1><p>Please login to continue</p><div class="roles"><label><input type="radio" name="r" value="manager" checked><i>Manager</i></label><label><input type="radio" name="r" value="staff"><i>Staff</i></label></div><input id="le" type="email" placeholder="Email address" aria-label="Email address" required><input id="lp" type="password" placeholder="Password" aria-label="Password" required><label class="show"><input type="checkbox" onclick="lp.type=this.checked?'text':'password'"> Show password</label><button>Login</button><p id="lm" role="alert" style="color:#c0392b"></p><small>Demo: manager@medistock.com / manager123<br>staff@medistock.com / staff123</small></form></main>`+foot};
+enter=async function(){const r=document.querySelector('[name=r]:checked').value,em=val('le').toLowerCase(),h=await sha(lp.value);
+const u=r=='staff'?people.find(p=>p.em==em):em=='manager@medistock.com';const key=r=='staff'&&u?u.id:r;
+if(!u||h!=(PW[key]||await sha(r+'123')))return toastLogin('Email, password or role is incorrect.');if(r=='staff'&&!u.on)return toastLogin('This account is deactivated.');
+if(r=='staff'){people.splice(people.indexOf(u),1);people.unshift(u);u.last=day(0)}role=r;spage='inv';go(r=='manager'?'dash':'inv')};
+async function setpw(){const a=val('w1');if(a.length<8||a!=val('w2'))return toast('Use 8 or more characters and make both match.');PW[role=='staff'?self().id:'manager']=await sha(a);done('Password changed.')}
+function resetpw(i){sure('r'+i,async()=>{delete PW[people[i].id];done('Password reset to staff123.')})}
+const inner=go;go=function(p){inner(p);const top=document.querySelector('.top');if(!top)return;document.querySelector('.menu')?.remove();
+top.insertAdjacentHTML('beforeend','<button class="dots" onclick="menu()" aria-label="Menu">⋮</button>');
+const g=document.getElementById('gs'),t=document.querySelector('.tools');if(g&&((role=='manager'&&page=='med')||(role=='staff'&&spage=='hist'))&&t){g.placeholder=role=='staff'?'Search invoice ID':'Search medicines';t.prepend(g)}
+document.querySelector('.app').insertAdjacentHTML('beforeend',foot);persist()};
+try{if(localStorage.getItem('dark'))document.documentElement.classList.add('dark')}catch(e){}
+login();connect();
